@@ -8,12 +8,16 @@ en común** de las personas que selecciones. El calendario es **continuo**: no
 hay fecha límite, se van añadiendo días conforme avanzas, y los eventos pasados
 se borran solos.
 
-## Estado: prototipo local (v0.2)
+## Estado: v0.3 conectada a Supabase
 
-Sin cuentas ni servidor todavía. Sirve para validar la idea y la interfaz:
+Con cuentas y sincronización vía Supabase; sin sesión sigue habiendo modo demo.
 
-- Personas de demostración (Lucía, Marco, Sara) con patrones de horario
-  inventados: oficina, turnos rotativos con noche que cruza medianoche, clases.
+- Cuenta con correo y contraseña (Auth de Supabase, sin librerías: fetch a
+  pelo). Tus bloques se sincronizan; el título de cada bloque se guarda solo
+  en tu dispositivo y nunca sube al servidor.
+- Amistades por código de invitación de 8 caracteres, con solicitudes que se
+  aceptan o rechazan. Solo los amigos aceptados ven tus bloques opacos.
+- Modo demo sin sesión (Lucía, Marco y Sara, inventados) para probar la idea.
 - Filtro de personas: el hueco común se recalcula con quien selecciones.
 - Hueco mínimo (1/2/3 h) y franja del día (todo el día / 9–23 / tardes), para
   que "libre a las 4 de la mañana" no cuente como plan.
@@ -84,8 +88,9 @@ igual que hace ya el prototipo.
    continua, purga de pasados.
 2. ✅ Backend elegido: Supabase (plan gratuito). Esquema inicial en
    `supabase/schema.sql`.
-3. Crear el proyecto en Supabase, ejecutar el esquema y conectar la PWA:
-   cuentas + amistades por invitación + sincronización de bloques opacos.
+3. ✅ Proyecto creado en Supabase y PWA conectada (login, amistades por
+   código, sincronización). Pendiente de ejecutar `supabase/schema.sql` en el
+   SQL Editor si aún no se ha hecho.
 4. Recurrencias (turnos y rutinas semanales sin teclear cada semana).
 5. Horario habitual de disponibilidad por persona (dormir no es "estar libre").
 6. Grupos guardados ("los del curro", "la peña") además del filtro suelto.

@@ -1,5 +1,5 @@
 /* QDD service worker: app shell offline. Sube la versión al cambiar archivos. */
-const CACHE = "qdd-v0.2.0";
+const CACHE = "qdd-v0.3.0";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", e => {

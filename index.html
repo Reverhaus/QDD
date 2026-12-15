@@ -97,6 +97,19 @@
   .noslot{color:var(--muted);font-size:.88rem;margin:0}
   #sentinel{text-align:center;color:var(--muted);padding:1rem;font-size:.9rem}
   footer{color:var(--muted);font-size:.83rem;border-top:1px solid var(--line);padding-top:1rem}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:.9rem 1rem}
+  .card form{margin-top:0}
+  .rowbtns{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+  .ghost{background:transparent}
+  .status{font-size:.88rem;color:var(--muted);margin:.4rem 0 0;min-height:1.2em}
+  .status.err{color:var(--danger)} .status.ok{color:#7fe3ab}
+  .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem;font-weight:700;
+    letter-spacing:.12em;background:var(--panel2);border:1px dashed var(--line);
+    border-radius:10px;padding:.45rem .8rem}
+  .req{display:flex;align-items:center;gap:.6rem;padding:.45rem 0;border-top:1px dashed var(--line)}
+  .req .sp{margin-left:auto;display:flex;gap:.45rem}
+  .req button{min-height:38px;padding:.25rem .8rem}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -104,11 +117,63 @@
   <div class="row">
     <h1>QDD</h1>
     <p>Tiempo libre en común, sin cotillear calendarios.</p>
-    <span class="badge">PROTOTIPO LOCAL</span>
+    <span class="badge" id="modebadge">MODO DEMO</span>
   </div>
 </header>
 
 <main>
+  <section class="card" id="authbox" aria-labelledby="h-auth">
+    <h2 id="h-auth">Tu cuenta QDD</h2>
+    <div id="auth-out">
+      <form id="authform">
+        <div class="grid2">
+          <label>Nombre visible (solo al crear cuenta)
+            <input id="a-name" type="text" maxlength="40" placeholder="Ej.: Javier" autocomplete="name">
+          </label>
+          <label>Correo
+            <input id="a-email" type="email" required placeholder="tu@correo.es" autocomplete="email">
+          </label>
+        </div>
+        <label>Contraseña
+          <input id="a-pass" type="password" required minlength="6" autocomplete="current-password">
+        </label>
+        <div class="rowbtns">
+          <button class="primary" type="submit" id="a-login">Entrar</button>
+          <button type="button" id="a-register">Crear cuenta</button>
+        </div>
+        <p class="hint">Sin cuenta estás en modo demo, con personas inventadas. Al entrar, tus bloques se sincronizan y tus amigos ven solo huecos opacos.</p>
+      </form>
+    </div>
+    <div id="auth-in" hidden>
+      <div class="rowbtns">
+        <span id="auth-who"></span>
+        <button type="button" id="a-reload">Recargar datos</button>
+        <button type="button" class="ghost" id="a-logout">Salir</button>
+      </div>
+    </div>
+    <p class="status" id="auth-status" role="status"></p>
+  </section>
+
+  <section class="card" id="friendsbox" hidden aria-labelledby="h-friends">
+    <h2 id="h-friends">Amigos</h2>
+    <p class="hint">Tu código de invitación (pásalo a quien quieras añadir):</p>
+    <div class="rowbtns" style="margin:.5rem 0 .9rem">
+      <span class="code" id="my-code">········</span>
+      <button type="button" id="copy-code">Copiar</button>
+    </div>
+    <form id="addfriend-form">
+      <div class="grid2">
+        <label>Código de tu amigo
+          <input id="f-code" type="text" maxlength="12" placeholder="Ej.: A1B2C3D4" autocomplete="off"
+                 style="text-transform:uppercase">
+        </label>
+        <label>&nbsp;<button class="primary" type="submit">Enviar solicitud</button></label>
+      </div>
+    </form>
+    <div id="requests"></div>
+    <p class="status" id="friends-status" role="status"></p>
+  </section>
+
   <section aria-labelledby="h-people">
     <h2 id="h-people">¿Con quién quieres coincidir?</h2>
     <div class="chips" id="people"></div>
@@ -165,8 +230,9 @@
 
   <footer>
     Calendario continuo: no hay fecha límite, se van añadiendo semanas al bajar y los eventos
-    pasados desaparecen. Lucía, Marco y Sara son personas de demostración con horarios
-    inventados; todavía no hay cuentas ni sincronización entre dispositivos.
+    pasados desaparecen. Sin sesión estás en modo demo (Lucía, Marco y Sara son inventados);
+    con sesión, tus bloques ocupados se sincronizan vía Supabase sin títulos: el título de
+    cada bloque se queda solo en este dispositivo.
   </footer>
 </main>
 
@@ -174,6 +240,12 @@
 "use strict";
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const LS_KEY = "qdd.ownBlocks.v1", LS_SEED = "qdd.seeded.v1";
+const LS_SESSION = "qdd.session.v1", LS_TITLES = "qdd.titles.v1";
+
+/* Supabase: la clave publishable es pública por diseño; la seguridad
+   la ponen las reglas RLS de supabase/schema.sql. */
+const SUPABASE_URL = "https://cljfkdgzkgbjlppexgrs.supabase.co";
+const SUPABASE_KEY = "sb_publishable_1bl6673teHVtA_lpYQhzyw_tTydIBDN";
 
 /* ---------- Personas de demostración ----------
    En la versión real, cada persona subiría SOLO sus intervalos ocupados
@@ -236,14 +308,21 @@ function prune(blocks) {
 function saveOwn(blocks) { localStorage.setItem(LS_KEY, JSON.stringify(blocks)); }
 
 let ownBlocks = loadOwn();
+let people = PEOPLE;                 // demo o amigos reales
+let busyByPerson = {};               // modo real: id -> [[inicio, fin], …]
+let session = null;                  // sesión de Supabase
+let myProfile = null;
 const selected = new Set(PEOPLE.map(p => p.id));
 let minHours = 2, winStart = 9, winEnd = 23, weeksShown = 3;
+const isReal = () => !!session;
 
 /* ---------- Cálculo de huecos comunes ---------- */
 function busyUnion(dayStart) {
   const ivs = [];
   for (const id of selected) {
-    if (id === "tu") {
+    if (isReal()) {
+      ivs.push(...(busyByPerson[id] || []));
+    } else if (id === "tu") {
       for (const b of ownBlocks) ivs.push([b.start, b.end]);
     } else {
       // Día anterior también: un turno de noche puede invadir hoy.
@@ -299,13 +378,13 @@ function blkStyle(s, e, dayStart) {
 const inWindow = (s, e, dayStart) => e > at(dayStart, winStart) && s < at(dayStart, winEnd);
 
 function renderPeople() {
-  document.getElementById("people").innerHTML = PEOPLE.map(p =>
+  document.getElementById("people").innerHTML = people.map(p =>
     `<button class="chip" data-id="${p.id}" aria-pressed="${selected.has(p.id)}">${esc(p.name)}</button>`
   ).join("");
 }
 
 function renderWeeks() {
-  ownBlocks = prune(ownBlocks);
+  if (!isReal()) ownBlocks = prune(ownBlocks);
   const today = startOfDay(Date.now());
   const firstMonday = startOfWeek(today);
   const hours = winEnd - winStart;
@@ -373,6 +452,213 @@ function renderWeeks() {
 
 function render() { renderPeople(); renderWeeks(); }
 
+/* ---------- Supabase: cuenta, amigos y sincronización ----------
+   Sin librerías: Auth y PostgREST por fetch. Los títulos de tus bloques
+   NUNCA suben; al servidor solo van inicio y fin. */
+const $ = id => document.getElementById(id);
+function setStatus(id, msg, kind = "") {
+  const el = $(id); el.textContent = msg; el.className = "status " + kind;
+}
+async function sb(path, opts = {}) {
+  const res = await fetch(SUPABASE_URL + path, {
+    ...opts,
+    headers: {
+      "apikey": SUPABASE_KEY,
+      "Authorization": "Bearer " + (session?.access_token || SUPABASE_KEY),
+      "Content-Type": "application/json",
+      ...(opts.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const msg = data?.message || data?.msg || data?.error_description || ("HTTP " + res.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+function saveSession(s) {
+  session = s;
+  if (s) localStorage.setItem(LS_SESSION, JSON.stringify(s));
+  else localStorage.removeItem(LS_SESSION);
+}
+function loadTitles() {
+  try { return JSON.parse(localStorage.getItem(LS_TITLES) || "{}"); } catch { return {}; }
+}
+function saveTitle(id, title) {
+  const t = loadTitles();
+  if (title) t[id] = title; else delete t[id];
+  localStorage.setItem(LS_TITLES, JSON.stringify(t));
+}
+
+async function ensureProfile() {
+  const me = session.user.id;
+  let rows = await sb(`/rest/v1/profiles?id=eq.${me}&select=*`);
+  if (!rows.length) {
+    const name = session.user.user_metadata?.display_name
+      || session.user.email?.split("@")[0] || "Sin nombre";
+    rows = await sb("/rest/v1/profiles", {
+      method: "POST",
+      headers: { "Prefer": "return=representation" },
+      body: JSON.stringify({ id: me, display_name: name }),
+    });
+  }
+  myProfile = rows[0];
+}
+
+async function loadReal() {
+  setStatus("auth-status", "Cargando tus datos…");
+  await ensureProfile();
+  const me = session.user.id;
+  const [ships, blocks] = await Promise.all([
+    sb(`/rest/v1/friendships?or=(requester_id.eq.${me},addressee_id.eq.${me})&select=*`),
+    sb(`/rest/v1/busy_blocks?ends_at=gt.${new Date().toISOString()}&order=starts_at&select=*`),
+  ]);
+  const accepted = ships.filter(s => s.status === "accepted");
+  const friendIds = accepted.map(s => s.requester_id === me ? s.addressee_id : s.requester_id);
+  const pendingIn = ships.filter(s => s.status === "pending" && s.addressee_id === me);
+  const pendingOut = ships.filter(s => s.status === "pending" && s.requester_id === me);
+  const otherIds = [...new Set([...friendIds,
+    ...pendingIn.map(s => s.requester_id), ...pendingOut.map(s => s.addressee_id)])];
+  let profiles = [];
+  if (otherIds.length)
+    profiles = await sb(`/rest/v1/profiles?id=in.(${otherIds.join(",")})&select=id,display_name`);
+  const nameOf = id => profiles.find(p => p.id === id)?.display_name || "Alguien";
+
+  people = [{ id: "tu", name: "Tú" },
+            ...friendIds.map(id => ({ id, name: nameOf(id) }))];
+  for (const id of [...selected])
+    if (!people.some(p => p.id === id)) selected.delete(id);
+  if (!selected.size) selected.add("tu");
+
+  busyByPerson = { tu: [] };
+  for (const id of friendIds) busyByPerson[id] = [];
+  const titles = loadTitles();
+  ownBlocks = [];
+  for (const b of blocks) {
+    const iv = [Date.parse(b.starts_at), Date.parse(b.ends_at)];
+    if (b.owner_id === me) {
+      busyByPerson.tu.push(iv);
+      ownBlocks.push({ id: b.id, title: titles[b.id] || "", start: iv[0], end: iv[1] });
+    } else if (busyByPerson[b.owner_id]) {
+      busyByPerson[b.owner_id].push(iv);
+    }
+  }
+
+  $("my-code").textContent = myProfile.invite_code || "········";
+  $("requests").innerHTML =
+    pendingIn.map(s => `<div class="req"><span><b>${esc(nameOf(s.requester_id))}</b> quiere ser tu amigo</span>
+      <span class="sp"><button data-accept="${s.requester_id}">Aceptar</button>
+      <button data-reject="${s.requester_id}">Rechazar</button></span></div>`).join("") +
+    pendingOut.map(s => `<div class="req"><span>Solicitud enviada a <b>${esc(nameOf(s.addressee_id))}</b>, esperando…</span></div>`).join("");
+  $("auth-who").textContent = `Hola, ${myProfile.display_name}`;
+  setStatus("auth-status",
+    friendIds.length ? "Datos sincronizados." :
+    "Datos sincronizados. Aún no tienes amigos en QDD: pasa tu código o añade el de alguien.", "ok");
+  render();
+}
+
+function showAuth() {
+  $("auth-out").hidden = isReal();
+  $("auth-in").hidden = !isReal();
+  $("friendsbox").hidden = !isReal();
+  $("modebadge").textContent = isReal() ? "CONECTADO" : "MODO DEMO";
+}
+async function enterReal() {
+  showAuth();
+  try { await loadReal(); }
+  catch (e) {
+    setStatus("auth-status",
+      "No pude cargar los datos: " + e.message +
+      (/Could not find the table/.test(e.message)
+        ? " — falta ejecutar supabase/schema.sql en el SQL Editor de Supabase." : ""), "err");
+  }
+}
+function exitReal(msg) {
+  saveSession(null); myProfile = null; busyByPerson = {};
+  people = PEOPLE; ownBlocks = loadOwn();
+  selected.clear(); PEOPLE.forEach(p => selected.add(p.id));
+  showAuth(); render();
+  if (msg) setStatus("auth-status", msg, "ok");
+}
+
+$("authform").addEventListener("submit", async e => {
+  e.preventDefault();
+  setStatus("auth-status", "Entrando…");
+  try {
+    const data = await sb("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      body: JSON.stringify({ email: $("a-email").value.trim(), password: $("a-pass").value }),
+    });
+    saveSession(data);
+    await enterReal();
+  } catch (err) { setStatus("auth-status", "No se pudo entrar: " + err.message, "err"); }
+});
+$("a-register").addEventListener("click", async () => {
+  setStatus("auth-status", "Creando cuenta…");
+  try {
+    const data = await sb("/auth/v1/signup", {
+      method: "POST",
+      body: JSON.stringify({
+        email: $("a-email").value.trim(),
+        password: $("a-pass").value,
+        data: { display_name: $("a-name").value.trim() || undefined },
+      }),
+    });
+    if (data.access_token) { saveSession(data); await enterReal(); }
+    else setStatus("auth-status",
+      "Cuenta creada. Revisa tu correo para confirmarla y luego pulsa Entrar.", "ok");
+  } catch (err) { setStatus("auth-status", "No se pudo crear: " + err.message, "err"); }
+});
+$("a-logout").addEventListener("click", async () => {
+  try { await sb("/auth/v1/logout", { method: "POST" }); } catch {}
+  exitReal("Sesión cerrada. Estás en modo demo.");
+});
+$("a-reload").addEventListener("click", enterReal);
+$("copy-code").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("my-code").textContent);
+    setStatus("friends-status", "Código copiado.", "ok");
+  } catch { setStatus("friends-status", "Cópialo a mano: " + $("my-code").textContent); }
+});
+$("addfriend-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const code = $("f-code").value.trim().toUpperCase();
+  if (!code) return;
+  setStatus("friends-status", "Buscando…");
+  try {
+    const found = await sb("/rest/v1/rpc/find_profile_by_code", {
+      method: "POST", body: JSON.stringify({ code }),
+    });
+    if (!found.length) throw new Error("nadie tiene ese código");
+    if (found[0].id === session.user.id) throw new Error("ese es tu propio código");
+    await sb("/rest/v1/friendships", {
+      method: "POST",
+      body: JSON.stringify({ requester_id: session.user.id, addressee_id: found[0].id }),
+    });
+    $("f-code").value = "";
+    setStatus("friends-status", `Solicitud enviada a ${found[0].display_name}.`, "ok");
+    await loadReal();
+  } catch (err) {
+    setStatus("friends-status",
+      "No se pudo: " + (/duplicate|unique/i.test(err.message)
+        ? "ya existe una solicitud o amistad con esa persona" : err.message), "err");
+  }
+});
+$("requests").addEventListener("click", async e => {
+  const acc = e.target.closest("[data-accept]"), rej = e.target.closest("[data-reject]");
+  if (!acc && !rej) return;
+  const other = (acc || rej).dataset.accept || (acc || rej).dataset.reject;
+  const q = `requester_id=eq.${other}&addressee_id=eq.${session.user.id}`;
+  try {
+    if (acc) await sb(`/rest/v1/friendships?${q}`, {
+      method: "PATCH", body: JSON.stringify({ status: "accepted" }) });
+    else await sb(`/rest/v1/friendships?${q}`, { method: "DELETE" });
+    await loadReal();
+  } catch (err) { setStatus("friends-status", "No se pudo: " + err.message, "err"); }
+});
+
 /* ---------- Interacción ---------- */
 document.getElementById("people").addEventListener("click", e => {
   const btn = e.target.closest("[data-id]"); if (!btn) return;
@@ -395,13 +681,21 @@ document.getElementById("winseg").addEventListener("click", e => {
     b.setAttribute("aria-pressed", b === btn));
   renderWeeks();
 });
-document.getElementById("weeks").addEventListener("click", e => {
+document.getElementById("weeks").addEventListener("click", async e => {
   const del = e.target.closest("[data-del]");
   if (del) {
     const b = ownBlocks.find(x => x.id === del.dataset.del);
     if (b && confirm(`¿Borrar tu bloque «${b.title || "Ocupado"}»?`)) {
-      ownBlocks = ownBlocks.filter(x => x.id !== b.id);
-      saveOwn(ownBlocks); renderWeeks();
+      if (isReal()) {
+        try {
+          await sb(`/rest/v1/busy_blocks?id=eq.${b.id}`, { method: "DELETE" });
+          saveTitle(b.id, "");
+          await loadReal();
+        } catch (err) { setStatus("auth-status", "No se pudo borrar: " + err.message, "err"); }
+      } else {
+        ownBlocks = ownBlocks.filter(x => x.id !== b.id);
+        saveOwn(ownBlocks); renderWeeks();
+      }
     }
     return;
   }
@@ -429,23 +723,56 @@ const toLocalInput = t => {
 };
 fStart.value = toLocalInput(at(startOfDay(Date.now()), 18));
 fEnd.value = toLocalInput(at(startOfDay(Date.now()), 20));
-document.getElementById("addform").addEventListener("submit", e => {
+document.getElementById("addform").addEventListener("submit", async e => {
   e.preventDefault();
   const start = new Date(fStart.value).getTime(), end = new Date(fEnd.value).getTime();
   const err = document.getElementById("f-error");
+  const title = document.getElementById("f-title").value.trim();
   if (!start || !end || end <= start) { err.textContent = "El fin tiene que ser después del inicio."; return; }
   if (end <= Date.now()) { err.textContent = "Ese bloque ya pasó; QDD solo guarda futuro."; return; }
   err.textContent = "";
-  ownBlocks.push({ id: Date.now().toString(36),
-                   title: document.getElementById("f-title").value.trim(), start, end });
-  ownBlocks.sort((a, b) => a.start - b.start);
-  saveOwn(ownBlocks);
+  if (isReal()) {
+    try {
+      const rows = await sb("/rest/v1/busy_blocks", {
+        method: "POST",
+        headers: { "Prefer": "return=representation" },
+        body: JSON.stringify({
+          owner_id: session.user.id,
+          starts_at: new Date(start).toISOString(),
+          ends_at: new Date(end).toISOString(),
+        }),
+      });
+      saveTitle(rows[0].id, title); // el título se queda en este dispositivo
+      await loadReal();
+    } catch (e2) { err.textContent = "No se pudo guardar: " + e2.message; return; }
+  } else {
+    ownBlocks.push({ id: Date.now().toString(36), title, start, end });
+    ownBlocks.sort((a, b) => a.start - b.start);
+    saveOwn(ownBlocks);
+    renderWeeks();
+  }
   document.getElementById("f-title").value = "";
   document.getElementById("addbox").open = false;
-  renderWeeks();
 });
 
-render();
+/* Arranque: restaura la sesión si la hay (renovándola si caducó). */
+(async () => {
+  render();
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_SESSION) || "null");
+    if (!saved) return;
+    session = saved;
+    if (saved.expires_at && saved.expires_at * 1000 < Date.now() + 60e3) {
+      const data = await sb("/auth/v1/token?grant_type=refresh_token", {
+        method: "POST", body: JSON.stringify({ refresh_token: saved.refresh_token }),
+      });
+      saveSession(data);
+    }
+    await enterReal();
+  } catch {
+    exitReal("Tu sesión caducó; entra de nuevo.");
+  }
+})();
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
