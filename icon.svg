@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#101418"/>
+  <rect x="72" y="120" width="368" height="272" rx="28" fill="#1e2630"/>
+  <rect x="72" y="120" width="368" height="64" rx="28" fill="#2c3844"/>
+  <rect x="96" y="224" width="120" height="56" rx="12" fill="#5b6a77"/>
+  <rect x="232" y="224" width="184" height="56" rx="12" fill="#2fbf71"/>
+  <rect x="96" y="304" width="184" height="56" rx="12" fill="#2fbf71"/>
+  <rect x="296" y="304" width="120" height="56" rx="12" fill="#5b6a77"/>
+  <text x="256" y="472" font-family="system-ui, sans-serif" font-size="72" font-weight="800"
+        fill="#f2f5f7" text-anchor="middle" letter-spacing="6">QDD</text>
+</svg>

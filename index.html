@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>QDD — Tiempo libre en común</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#101418; --panel:#171d24; --panel2:#1e2630; --text:#f2f5f7; --muted:#a7b3bd;
+    --line:#2c3844; --free:#2fbf71; --free-dim:#17452e; --busy:#5b6a77; --accent:#ffb020;
+    --danger:#ff6b5e; --radius:14px; --rowh:38px; --gutter:46px; --headh:57px;
+  }
+  @media (max-width:560px){ :root{ --rowh:34px; --gutter:40px; --headh:86px; } }
+  *{box-sizing:border-box}
+  html{color-scheme:dark}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+  header{position:sticky;top:0;z-index:30;background:rgba(16,20,24,.97);
+    border-bottom:1px solid var(--line);padding:.7rem 1rem}
+  header .row{display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap;max-width:900px;margin:0 auto}
+  h1{font-size:1.5rem;margin:0;letter-spacing:.04em}
+  header p{margin:0;color:var(--muted);font-size:.9rem}
+  .badge{margin-left:auto;font-size:.72rem;font-weight:700;letter-spacing:.06em;
+    color:#101418;background:var(--accent);border-radius:999px;padding:.15rem .55rem}
+  main{max-width:900px;margin:0 auto;padding:1rem .6rem 3rem}
+  @media (min-width:700px){ main{padding:1rem 1rem 3rem} }
+  section{margin-bottom:1.1rem}
+  h2{font-size:.82rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 .5rem}
+  .chips{display:flex;flex-wrap:wrap;gap:.5rem}
+  button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);
+    border-radius:999px;padding:.55rem 1rem;min-height:44px;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  .chip[aria-pressed="true"]{background:var(--free-dim);border-color:var(--free);color:#c9f5dd;font-weight:600}
+  .chip[aria-pressed="false"]{opacity:.55}
+  .controls{display:flex;flex-wrap:wrap;gap:1rem}
+  .seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:var(--panel)}
+  .seg button[aria-pressed="true"]{background:var(--free-dim);color:#c9f5dd;font-weight:700}
+  select,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:.55rem .7rem;min-height:44px;width:100%}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:.8rem 1rem}
+  summary{cursor:pointer;font-weight:600;min-height:32px}
+  form{display:grid;gap:.7rem;margin-top:.8rem}
+  label{font-size:.85rem;color:var(--muted);display:grid;gap:.3rem}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+  @media (max-width:520px){.grid2{grid-template-columns:1fr}}
+  .primary{background:var(--free);border-color:var(--free);color:#0b2015;font-weight:700}
+  .hint{font-size:.82rem;color:var(--muted);margin:0}
+  .error{color:var(--danger);font-size:.88rem;margin:0;min-height:1.2em}
+  .legend{display:flex;flex-wrap:wrap;gap:1rem;font-size:.83rem;color:var(--muted)}
+  .sw{display:inline-block;width:1.4rem;height:.7rem;border-radius:3px;vertical-align:middle;margin-right:.35rem}
+  .sw.free{background:var(--free)}
+  .sw.busy{background:repeating-linear-gradient(45deg,var(--busy) 0 4px,#3c4753 4px 8px)}
+  .sw.own{background:transparent;border:2px solid var(--accent);height:.55rem}
+
+  /* ---- Cuadrícula semanal (matriz días × horas) ---- */
+  .week{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    margin-bottom:1rem;overflow:hidden}
+  .week-head{position:sticky;top:var(--headh);z-index:20;background:var(--panel);
+    border-bottom:1px solid var(--line);padding:.55rem .8rem .35rem}
+  .week-title{font-weight:700;font-size:.98rem;text-transform:capitalize}
+  .week-title .rel{color:var(--accent);font-size:.78rem;margin-left:.45rem}
+  .wgrid{display:grid;grid-template-columns:var(--gutter) repeat(7,1fr)}
+  .corner{border-bottom:1px solid var(--line);position:sticky;top:calc(var(--headh) + 38px);
+    z-index:19;background:var(--panel)}
+  .dhead{position:sticky;top:calc(var(--headh) + 38px);z-index:19;background:var(--panel);
+    text-align:center;padding:.3rem 0 .45rem;border-bottom:1px solid var(--line);
+    border-left:1px solid var(--line);font-size:.78rem;color:var(--muted);text-transform:capitalize}
+  .dhead b{display:block;font-size:1.05rem;color:var(--text)}
+  .dhead.today{background:var(--free-dim)}
+  .dhead.today b{color:#c9f5dd}
+  .dhead.past{opacity:.45}
+  .tlabel{height:var(--rowh);font-size:.72rem;color:var(--muted);text-align:right;
+    padding-right:.45rem;transform:translateY(-.45em)}
+  .dcol{position:relative;border-left:1px solid var(--line);
+    background:repeating-linear-gradient(to bottom,
+      transparent 0, transparent calc(var(--rowh) - 1px),
+      var(--line) calc(var(--rowh) - 1px), var(--line) var(--rowh))}
+  .dcol.today{background-color:rgba(47,191,113,.05)}
+  .pastshade{position:absolute;left:0;right:0;top:0;background:rgba(16,20,24,.62);z-index:4;pointer-events:none}
+  .blk{position:absolute;left:2px;right:2px;border-radius:7px;overflow:hidden}
+  .blk.busy{z-index:1;background:repeating-linear-gradient(45deg,var(--busy) 0 5px,#3c4753 5px 10px)}
+  .blk.free{z-index:2;background:rgba(47,191,113,.82);border:1px solid var(--free);
+    color:#0b2015;font-size:.7rem;font-weight:700;line-height:1.15;
+    display:flex;align-items:flex-start;justify-content:center;padding-top:3px;
+    min-height:0;border-radius:7px}
+  .blk.own{z-index:3;background:rgba(255,176,32,.16);border:2px solid var(--accent);
+    color:#ffd98a;font-size:.68rem;font-weight:600;line-height:1.15;padding:2px 3px;
+    min-height:0;text-align:left;border-radius:7px;word-break:break-word}
+  .nowline{position:absolute;left:0;right:0;height:2px;background:var(--accent);z-index:5;pointer-events:none}
+  .week-slots{display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem .8rem .8rem}
+  .slot{background:var(--free-dim);border:1px solid var(--free);color:#c9f5dd;
+    border-radius:999px;padding:.25rem .65rem;font-size:.82rem;font-weight:600}
+  .noslot{color:var(--muted);font-size:.88rem;margin:0}
+  #sentinel{text-align:center;color:var(--muted);padding:1rem;font-size:.9rem}
+  footer{color:var(--muted);font-size:.83rem;border-top:1px solid var(--line);padding-top:1rem}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>QDD</h1>
+    <p>Tiempo libre en común, sin cotillear calendarios.</p>
+    <span class="badge">PROTOTIPO LOCAL</span>
+  </div>
+</header>
+
+<main>
+  <section aria-labelledby="h-people">
+    <h2 id="h-people">¿Con quién quieres coincidir?</h2>
+    <div class="chips" id="people"></div>
+    <p class="hint" style="margin-top:.5rem">De los demás solo se ven bloques ocupados opacos: ni títulos, ni sitios, ni motivos.</p>
+  </section>
+
+  <section class="controls" aria-label="Filtros de huecos">
+    <div>
+      <h2>Hueco mínimo</h2>
+      <div class="seg" id="minseg" role="group" aria-label="Duración mínima del hueco">
+        <button data-min="1" aria-pressed="false">1 h</button>
+        <button data-min="2" aria-pressed="true">2 h</button>
+        <button data-min="3" aria-pressed="false">3 h</button>
+      </div>
+    </div>
+    <div>
+      <h2>Franja del día</h2>
+      <div class="seg" id="winseg" role="group" aria-label="Franja horaria a considerar">
+        <button data-win="0-24" aria-pressed="false">Todo el día</button>
+        <button data-win="9-23" aria-pressed="true">9–23</button>
+        <button data-win="16-23" aria-pressed="false">Tardes</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <details id="addbox">
+      <summary>Añadir un bloque ocupado mío</summary>
+      <form id="addform">
+        <label>Título (solo lo ves tú; los demás verán un bloque opaco)
+          <input id="f-title" type="text" maxlength="80" placeholder="Ej.: Turno de tarde" autocomplete="off">
+        </label>
+        <div class="grid2">
+          <label>Empieza <input id="f-start" type="datetime-local" required></label>
+          <label>Termina <input id="f-end" type="datetime-local" required></label>
+        </div>
+        <p class="error" id="f-error" role="alert"></p>
+        <button class="primary" type="submit">Guardar bloque</button>
+        <p class="hint">Atajo: toca un hueco verde de la cuadrícula y se rellena solo. Toca uno de tus bloques (borde amarillo) para borrarlo. En este prototipo tus bloques se guardan solo en este dispositivo; los ya pasados se borran solos.</p>
+      </form>
+    </details>
+  </section>
+
+  <section aria-label="Leyenda">
+    <div class="legend">
+      <span><span class="sw free"></span>Libres todos los seleccionados</span>
+      <span><span class="sw busy"></span>Ocupado (opaco)</span>
+      <span><span class="sw own"></span>Tu bloque (solo tú ves el título)</span>
+    </div>
+  </section>
+
+  <section id="weeks" aria-label="Calendario continuo por semanas"></section>
+  <div id="sentinel">Cargando más semanas…</div>
+
+  <footer>
+    Calendario continuo: no hay fecha límite, se van añadiendo semanas al bajar y los eventos
+    pasados desaparecen. Lucía, Marco y Sara son personas de demostración con horarios
+    inventados; todavía no hay cuentas ni sincronización entre dispositivos.
+  </footer>
+</main>
+
+<script>
+"use strict";
+const HOUR = 3600e3, DAY = 24 * HOUR;
+const LS_KEY = "qdd.ownBlocks.v1", LS_SEED = "qdd.seeded.v1";
+
+/* ---------- Personas de demostración ----------
+   En la versión real, cada persona subiría SOLO sus intervalos ocupados
+   (inicio/fin). Los títulos nunca salen de su cuenta/dispositivo. */
+const PEOPLE = [
+  { id: "tu",    name: "Tú" },
+  { id: "lucia", name: "Lucía (demo)" },
+  { id: "marco", name: "Marco (demo)" },
+  { id: "sara",  name: "Sara (demo)" },
+];
+
+function at(dayStart, h, m = 0) { return dayStart + h * HOUR + m * 60e3; }
+function startOfDay(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function startOfWeek(t) { // lunes
+  const d = startOfDay(t), dow = (new Date(d).getDay() + 6) % 7;
+  return d - dow * DAY;
+}
+
+/* Bloques ocupados opacos de una persona demo para un día concreto.
+   Se generan por patrón, así el calendario puede seguir indefinidamente. */
+function demoBusy(id, dayStart) {
+  const dow = new Date(dayStart).getDay(); // 0 dom … 6 sáb
+  const out = [];
+  if (id === "lucia") {
+    if (dow >= 1 && dow <= 5) out.push([at(dayStart, 9), at(dayStart, 17)]);
+    if (dow === 2 || dow === 4) out.push([at(dayStart, 19), at(dayStart, 20, 30)]);
+    if (dow === 6) out.push([at(dayStart, 11), at(dayStart, 14)]);
+  } else if (id === "marco") {
+    const turn = Math.floor(dayStart / DAY) % 4; // rotación de turnos
+    if (turn === 0) out.push([at(dayStart, 7), at(dayStart, 15)]);
+    if (turn === 1) out.push([at(dayStart, 15), at(dayStart, 23)]);
+    if (turn === 2) out.push([at(dayStart, 23), at(dayStart, 31)]); // noche: cruza medianoche
+    // turn === 3 → descanso
+  } else if (id === "sara") {
+    if (dow === 1 || dow === 3 || dow === 5) out.push([at(dayStart, 10), at(dayStart, 14)]);
+    if (dow >= 1 && dow <= 5) out.push([at(dayStart, 17), at(dayStart, 20)]);
+    if (dow === 0) out.push([at(dayStart, 13), at(dayStart, 17)]);
+  }
+  return out;
+}
+
+/* ---------- Bloques propios (localStorage) ---------- */
+function loadOwn() {
+  let blocks = [];
+  try { blocks = JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch { blocks = []; }
+  if (!localStorage.getItem(LS_SEED)) {
+    const tomorrow = startOfDay(Date.now()) + DAY;
+    blocks.push({ id: "seed", title: "Ejemplo: turno (tócame para borrar)",
+                  start: at(tomorrow, 15), end: at(tomorrow, 23) });
+    localStorage.setItem(LS_SEED, "1");
+  }
+  return prune(blocks);
+}
+function prune(blocks) {
+  const now = Date.now();
+  const kept = blocks.filter(b => b.end > now); // lo pasado se borra
+  if (kept.length !== blocks.length) saveOwn(kept);
+  return kept;
+}
+function saveOwn(blocks) { localStorage.setItem(LS_KEY, JSON.stringify(blocks)); }
+
+let ownBlocks = loadOwn();
+const selected = new Set(PEOPLE.map(p => p.id));
+let minHours = 2, winStart = 9, winEnd = 23, weeksShown = 3;
+
+/* ---------- Cálculo de huecos comunes ---------- */
+function busyUnion(dayStart) {
+  const ivs = [];
+  for (const id of selected) {
+    if (id === "tu") {
+      for (const b of ownBlocks) ivs.push([b.start, b.end]);
+    } else {
+      // Día anterior también: un turno de noche puede invadir hoy.
+      ivs.push(...demoBusy(id, dayStart - DAY), ...demoBusy(id, dayStart));
+    }
+  }
+  const clipped = ivs
+    .map(([s, e]) => [Math.max(s, dayStart), Math.min(e, dayStart + DAY)])
+    .filter(([s, e]) => e > s)
+    .sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const iv of clipped) {
+    const last = merged[merged.length - 1];
+    if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
+    else merged.push([...iv]);
+  }
+  return merged;
+}
+
+function commonFree(dayStart, busy) {
+  const from = at(dayStart, winStart), to = at(dayStart, winEnd);
+  const free = [];
+  let cursor = from;
+  for (const [s, e] of busy) {
+    if (e <= from || s >= to) continue;
+    if (s > cursor) free.push([cursor, Math.min(s, to)]);
+    cursor = Math.max(cursor, e);
+  }
+  if (cursor < to) free.push([cursor, to]);
+  const now = Date.now();
+  return free
+    .map(([s, e]) => [Math.max(s, now), e])       // nada de huecos en el pasado
+    .filter(([s, e]) => e - s >= minHours * HOUR);
+}
+
+/* ---------- Pintado: cuadrícula semanal ---------- */
+const fmtTime = t => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+const fmtShort = t => new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+const fmtDow = t => new Date(t).toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "");
+const esc = s => s.replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* Posición vertical de un instante dentro de la franja visible del día. */
+function vpos(t, dayStart) {
+  const total = (winEnd - winStart) * HOUR;
+  const rel = (t - at(dayStart, winStart)) / total * 100;
+  return Math.max(0, Math.min(100, rel));
+}
+function blkStyle(s, e, dayStart) {
+  const top = vpos(s, dayStart), bottom = vpos(e, dayStart);
+  return `top:${top.toFixed(2)}%;height:${Math.max(0, bottom - top).toFixed(2)}%`;
+}
+const inWindow = (s, e, dayStart) => e > at(dayStart, winStart) && s < at(dayStart, winEnd);
+
+function renderPeople() {
+  document.getElementById("people").innerHTML = PEOPLE.map(p =>
+    `<button class="chip" data-id="${p.id}" aria-pressed="${selected.has(p.id)}">${esc(p.name)}</button>`
+  ).join("");
+}
+
+function renderWeeks() {
+  ownBlocks = prune(ownBlocks);
+  const today = startOfDay(Date.now());
+  const firstMonday = startOfWeek(today);
+  const hours = winEnd - winStart;
+  let html = "";
+
+  for (let w = 0; w < weeksShown; w++) {
+    const monday = firstMonday + w * 7 * DAY;
+    const rel = w === 0 ? "Esta semana" : w === 1 ? "Semana que viene" : "";
+    const weekSlots = [];
+    let heads = `<div class="corner"></div>`, cols = "", labels = "";
+
+    for (let h = winStart; h < winEnd; h++)
+      labels += `<div class="tlabel" style="grid-column:1">${h}:00</div>`;
+
+    for (let d = 0; d < 7; d++) {
+      const dayStart = monday + d * DAY;
+      const isToday = dayStart === today, isPast = dayStart < today;
+      heads += `<div class="dhead${isToday ? " today" : ""}${isPast ? " past" : ""}">
+                  ${fmtDow(dayStart)}<b>${new Date(dayStart).getDate()}</b></div>`;
+
+      const busy = busyUnion(dayStart);
+      const free = isPast ? [] : commonFree(dayStart, busy);
+      for (const [s, e] of free)
+        weekSlots.push({ s, e, label: `${fmtDow(dayStart)} ${new Date(dayStart).getDate()} · ${fmtTime(s)}–${fmtTime(e)}` });
+
+      let blocks = "";
+      for (const [s, e] of busy)
+        if (inWindow(s, e, dayStart))
+          blocks += `<div class="blk busy" style="${blkStyle(s, e, dayStart)}"></div>`;
+      for (const [s, e] of free)
+        blocks += `<button class="blk free" data-free="${s}|${e}" style="${blkStyle(s, e, dayStart)}"
+                     aria-label="Hueco común ${fmtTime(s)} a ${fmtTime(e)}">${fmtTime(s)}–${fmtTime(e)}</button>`;
+      for (const b of ownBlocks) {
+        const s = Math.max(b.start, dayStart), e = Math.min(b.end, dayStart + DAY);
+        if (e > s && inWindow(s, e, dayStart))
+          blocks += `<button class="blk own" data-del="${b.id}" style="${blkStyle(s, e, dayStart)}"
+                       aria-label="Tu bloque: ${esc(b.title || "Ocupado")}">${esc(b.title || "Ocupado")}</button>`;
+      }
+      if (isPast) blocks += `<div class="pastshade" style="height:100%"></div>`;
+      if (isToday) {
+        const nowPct = vpos(Date.now(), dayStart);
+        if (Date.now() > at(dayStart, winStart))
+          blocks += `<div class="pastshade" style="height:${nowPct.toFixed(2)}%"></div>`;
+        if (inWindow(Date.now(), Date.now() + 1, dayStart))
+          blocks += `<div class="nowline" style="top:${nowPct.toFixed(2)}%"></div>`;
+      }
+      cols += `<div class="dcol${isToday ? " today" : ""}"
+                 style="grid-column:${d + 2};grid-row:2 / span ${hours}">${blocks}</div>`;
+    }
+
+    const slots = weekSlots.length
+      ? weekSlots.map(x => `<span class="slot">${x.label}</span>`).join("")
+      : `<p class="noslot">Sin huecos comunes de ${minHours} h o más esta semana en esta franja.</p>`;
+
+    html += `<article class="week">
+      <div class="week-head"><span class="week-title">${fmtShort(monday)} – ${fmtShort(monday + 6 * DAY)}</span>${rel ? `<span class="week-title"><span class="rel">${rel}</span></span>` : ""}</div>
+      <div class="wgrid" role="img" aria-label="Cuadrícula de la semana del ${fmtShort(monday)}: verde libre en común, rayado ocupado">
+        ${heads}${labels}${cols}
+      </div>
+      <div class="week-slots">${slots}</div>
+    </article>`;
+  }
+  document.getElementById("weeks").innerHTML = html;
+}
+
+function render() { renderPeople(); renderWeeks(); }
+
+/* ---------- Interacción ---------- */
+document.getElementById("people").addEventListener("click", e => {
+  const btn = e.target.closest("[data-id]"); if (!btn) return;
+  const id = btn.dataset.id;
+  if (selected.has(id) && selected.size === 1) return; // al menos una persona
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  render();
+});
+document.getElementById("minseg").addEventListener("click", e => {
+  const btn = e.target.closest("[data-min]"); if (!btn) return;
+  minHours = +btn.dataset.min;
+  document.querySelectorAll("#minseg button").forEach(b =>
+    b.setAttribute("aria-pressed", b === btn));
+  renderWeeks();
+});
+document.getElementById("winseg").addEventListener("click", e => {
+  const btn = e.target.closest("[data-win]"); if (!btn) return;
+  [winStart, winEnd] = btn.dataset.win.split("-").map(Number);
+  document.querySelectorAll("#winseg button").forEach(b =>
+    b.setAttribute("aria-pressed", b === btn));
+  renderWeeks();
+});
+document.getElementById("weeks").addEventListener("click", e => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    const b = ownBlocks.find(x => x.id === del.dataset.del);
+    if (b && confirm(`¿Borrar tu bloque «${b.title || "Ocupado"}»?`)) {
+      ownBlocks = ownBlocks.filter(x => x.id !== b.id);
+      saveOwn(ownBlocks); renderWeeks();
+    }
+    return;
+  }
+  const free = e.target.closest("[data-free]");
+  if (free) {
+    const [s, en] = free.dataset.free.split("|").map(Number);
+    fStart.value = toLocalInput(s);
+    fEnd.value = toLocalInput(Math.min(en, s + Math.max(minHours, 2) * HOUR));
+    document.getElementById("addbox").open = true;
+    document.getElementById("f-title").focus();
+    document.getElementById("addbox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+
+/* Calendario continuo: al acercarte al final se añaden 2 semanas más, sin límite. */
+new IntersectionObserver(entries => {
+  if (entries.some(en => en.isIntersecting)) { weeksShown += 2; renderWeeks(); }
+}, { rootMargin: "800px" }).observe(document.getElementById("sentinel"));
+
+/* Formulario de bloque propio */
+const fStart = document.getElementById("f-start"), fEnd = document.getElementById("f-end");
+const toLocalInput = t => {
+  const d = new Date(t), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+fStart.value = toLocalInput(at(startOfDay(Date.now()), 18));
+fEnd.value = toLocalInput(at(startOfDay(Date.now()), 20));
+document.getElementById("addform").addEventListener("submit", e => {
+  e.preventDefault();
+  const start = new Date(fStart.value).getTime(), end = new Date(fEnd.value).getTime();
+  const err = document.getElementById("f-error");
+  if (!start || !end || end <= start) { err.textContent = "El fin tiene que ser después del inicio."; return; }
+  if (end <= Date.now()) { err.textContent = "Ese bloque ya pasó; QDD solo guarda futuro."; return; }
+  err.textContent = "";
+  ownBlocks.push({ id: Date.now().toString(36),
+                   title: document.getElementById("f-title").value.trim(), start, end });
+  ownBlocks.sort((a, b) => a.start - b.start);
+  saveOwn(ownBlocks);
+  document.getElementById("f-title").value = "";
+  document.getElementById("addbox").open = false;
+  renderWeeks();
+});
+
+render();
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
