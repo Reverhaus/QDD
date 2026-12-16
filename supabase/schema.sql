@@ -5,13 +5,97 @@
 
 create extension if not exists pgcrypto;
 
+-- Código de invitación: 8 caracteres de un alfabeto de 32 sin ambiguos
+-- (sin I, O, 0 ni 1). Es lo que se pasa a un amigo para que te añada;
+-- conocerlo solo permite enviarte una solicitud, no ver tus bloques.
+create or replace function public.generate_invite_code()
+returns text
+language plpgsql volatile set search_path = public
+as $$
+declare
+  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  bytes bytea := gen_random_bytes(8);
+  code text := '';
+  i int;
+begin
+  for i in 0..7 loop
+    code := code || substr(alphabet, (get_byte(bytes, i) % 32) + 1, 1);
+  end loop;
+  return code;
+end;
+$$;
+
 -- Perfil público mínimo de cada usuario (nombre visible para amigos)
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null default 'Sin nombre'
     check (char_length(btrim(display_name)) between 1 and 60),
+  invite_code text not null default public.generate_invite_code()
+    check (char_length(invite_code) = 8),
   created_at timestamptz not null default now()
 );
+-- Si la tabla ya existía sin invite_code (versión anterior de este archivo),
+-- se añade y se rellena. Todo el archivo es re-ejecutable encima.
+alter table public.profiles
+  add column if not exists invite_code text;
+update public.profiles
+  set invite_code = public.generate_invite_code()
+  where invite_code is null;
+alter table public.profiles
+  alter column invite_code set default public.generate_invite_code();
+alter table public.profiles
+  alter column invite_code set not null;
+create unique index if not exists profiles_invite_code_idx
+  on public.profiles (invite_code);
+
+-- El código no se puede cambiar ni suplantar editando el perfil.
+create or replace function public.guard_profile_update()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.id <> old.id or new.created_at <> old.created_at then
+    raise exception 'profile identity is immutable';
+  end if;
+  if old.invite_code is not null
+     and new.invite_code is distinct from old.invite_code then
+    raise exception 'invite_code is immutable';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update
+  before update on public.profiles
+  for each row execute function public.guard_profile_update();
+
+-- Y al crear el perfil el código lo genera siempre la base de datos,
+-- nunca el cliente (que podría elegir uno ajeno o predecible).
+create or replace function public.assign_invite_code()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.invite_code := public.generate_invite_code();
+  return new;
+end;
+$$;
+drop trigger if exists profiles_assign_invite_code on public.profiles;
+create trigger profiles_assign_invite_code
+  before insert on public.profiles
+  for each row execute function public.assign_invite_code();
+
+-- Buscar a alguien por su código para enviarle solicitud. Devuelve solo
+-- id y nombre visible; sin sesión no se puede llamar (ver revokes abajo).
+create or replace function public.find_profile_by_code(code text)
+returns table (id uuid, display_name text)
+language sql stable security definer set search_path = public
+as $$
+  select p.id, p.display_name
+  from public.profiles p
+  where auth.uid() is not null
+    and p.invite_code = upper(btrim(code));
+$$;
 
 -- Amistades: solicitud -> aceptada. Solo los amigos aceptados ven tus bloques.
 create table if not exists public.friendships (
@@ -115,16 +199,34 @@ $$;
 revoke execute on function public.are_friends(uuid, uuid) from public, anon;
 grant execute on function public.are_friends(uuid, uuid) to authenticated;
 revoke execute on function public.cleanup_past_busy_blocks() from public, anon, authenticated;
+revoke execute on function public.find_profile_by_code(text) from public, anon;
+grant execute on function public.find_profile_by_code(text) to authenticated;
+-- generate_invite_code lo evalúa el default de invite_code al insertar el
+-- perfil, así que authenticated necesita EXECUTE; generar un código
+-- aleatorio suelto no da acceso a nada.
+revoke execute on function public.generate_invite_code() from public, anon;
+grant execute on function public.generate_invite_code() to authenticated;
 
 -- ---------- Row Level Security: la seguridad vive aquí ----------
 alter table public.profiles enable row level security;
 alter table public.friendships enable row level security;
 alter table public.busy_blocks enable row level security;
 
--- Perfiles: te ves a ti y a tus amigos aceptados; solo te editas a ti.
+-- Perfiles: te ves a ti, a tus amigos aceptados y a quien tenga una
+-- solicitud contigo en cualquier sentido (para ver su nombre al decidir);
+-- solo te editas a ti. Ojo: esto expone la fila entera del perfil a esas
+-- personas, incluido invite_code, que ya conocen o van a conocer.
 drop policy if exists "profiles_select_self_or_friend" on public.profiles;
 create policy "profiles_select_self_or_friend" on public.profiles
-  for select using (id = auth.uid() or public.are_friends(id, auth.uid()));
+  for select using (
+    id = auth.uid()
+    or public.are_friends(id, auth.uid())
+    or exists (
+      select 1 from public.friendships f
+      where (f.requester_id = id and f.addressee_id = auth.uid())
+         or (f.addressee_id = id and f.requester_id = auth.uid())
+    )
+  );
 drop policy if exists "profiles_insert_self" on public.profiles;
 create policy "profiles_insert_self" on public.profiles
   for insert with check (id = auth.uid());

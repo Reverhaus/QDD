@@ -8,7 +8,7 @@ en común** de las personas que selecciones. El calendario es **continuo**: no
 hay fecha límite, se van añadiendo días conforme avanzas, y los eventos pasados
 se borran solos.
 
-## Estado: v0.3 conectada a Supabase
+## Estado: v0.6 temporal (interfaz pendiente de resolver de otra forma)
 
 Con cuentas y sincronización vía Supabase; sin sesión sigue habiendo modo demo.
 
@@ -28,8 +28,13 @@ Con cuentas y sincronización vía Supabase; sin sesión sigue habiendo modo dem
   bloques opacos rayados, huecos comunes en verde con su horario, y tus
   bloques con borde amarillo y título solo para ti. Tocar un hueco verde
   rellena el formulario; tocar tu bloque lo borra.
-- Scroll continuo: se añaden semanas conforme bajas, sin límite. La semana
-  actual muestra los días pasados atenuados y la línea de «ahora».
+- Navegación lateral entre semanas (deslizar, flechas, teclado) sin fecha
+  límite, botón Hoy, y vista mensual con mapa de calor de horas libres en
+  común por día; tocar un día salta a su semana.
+- Herramientas de turnos: plantillas M/T/N editables, patrón repetible
+  (p. ej. `M M T T N D D` × 4) para registrar tiempo ocupado a gran escala y
+  copiar/pegar los bloques propios de una semana en las siguientes, saltando
+  duplicados exactos.
 - PWA instalable con shell offline (manifest + service worker). Sin
   dependencias, sin build: HTML/CSS/JS en `index.html`.
 
